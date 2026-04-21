@@ -2,13 +2,14 @@
   "name": "@guilhermesilveira/process-inspect",
   "version": "0.1.0",
   "description": "Process tree, CPU, memory, and GPU inspection helpers for Node.js.",
-  "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "require": "./dist/index.js",
+      "default": "./dist/index.js"
     }
   },
   "files": [
