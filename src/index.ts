@@ -8,6 +8,13 @@ export interface SystemResourceStats {
   memoryPct: number;
   gpuPct: number | null;
   gpuMemoryPct: number | null;
+  cpuCount: number;
+  loadAvg1m: number;
+  loadAvg5m: number;
+  loadAvg15m: number;
+  normalizedLoad1mPct: number;
+  normalizedLoad5mPct: number;
+  normalizedLoad15mPct: number;
 }
 
 export interface ProcessSnapshot {
@@ -42,6 +49,42 @@ export interface ProcessTreeSnapshot extends ProcessSnapshot {
 
 export type StringCommandRunner = (command: string) => string;
 export type NullableStringCommandRunner = (command: string) => string | null;
+
+function sanitizeLoadAverage(value: unknown): number {
+  const numeric = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(numeric) || numeric < 0) return 0;
+  return numeric;
+}
+
+export function normalizeLoadAveragePercent(loadAverage: number, cpuCount: number): number {
+  if (!Number.isFinite(loadAverage) || !Number.isFinite(cpuCount) || cpuCount <= 0) return 0;
+  return Math.round(((loadAverage / cpuCount) * 100) * 10) / 10;
+}
+
+export function readLoadAverageStats(
+  loadavg: [number, number, number] | readonly number[] = os.loadavg(),
+  cpus: readonly os.CpuInfo[] = os.cpus(),
+): Pick<SystemResourceStats, 'cpuCount' | 'loadAvg1m' | 'loadAvg5m' | 'loadAvg15m' | 'normalizedLoad1mPct' | 'normalizedLoad5mPct' | 'normalizedLoad15mPct' | 'cpuPct'> {
+  const [rawLoadAvg1m = 0, rawLoadAvg5m = 0, rawLoadAvg15m = 0] = Array.isArray(loadavg) ? loadavg : [0, 0, 0];
+  const cpuCount = Array.isArray(cpus) && cpus.length > 0 ? cpus.length : 1;
+  const loadAvg1m = sanitizeLoadAverage(rawLoadAvg1m);
+  const loadAvg5m = sanitizeLoadAverage(rawLoadAvg5m);
+  const loadAvg15m = sanitizeLoadAverage(rawLoadAvg15m);
+  const normalizedLoad1mPct = normalizeLoadAveragePercent(loadAvg1m, cpuCount);
+  const normalizedLoad5mPct = normalizeLoadAveragePercent(loadAvg5m, cpuCount);
+  const normalizedLoad15mPct = normalizeLoadAveragePercent(loadAvg15m, cpuCount);
+
+  return {
+    cpuCount,
+    loadAvg1m,
+    loadAvg5m,
+    loadAvg15m,
+    normalizedLoad1mPct,
+    normalizedLoad5mPct,
+    normalizedLoad15mPct,
+    cpuPct: normalizedLoad1mPct,
+  };
+}
 
 function psCommand(command: string): string | null {
   const args = command.split(' ');
@@ -95,9 +138,7 @@ export function readAvailableMemoryBytes(
 export function readSystemResourceStats(
   runCommand: StringCommandRunner = (command) => execSync(command, { encoding: 'utf-8' as const }),
 ): SystemResourceStats {
-  const loadAvg1m = os.loadavg()[0];
-  const cpuCount = os.cpus().length || 1;
-  const cpuPct = Math.round((loadAvg1m / cpuCount) * 1000) / 10;
+  const loadStats = readLoadAverageStats();
 
   const totalMem = os.totalmem();
   const freeMem = readAvailableMemoryBytes(runCommand);
@@ -121,7 +162,14 @@ export function readSystemResourceStats(
     // no GPU or nvidia-smi not available
   }
 
-  return { cpuPct, memoryUsedMb, memoryTotalMb, memoryPct, gpuPct, gpuMemoryPct };
+  return {
+    ...loadStats,
+    memoryUsedMb,
+    memoryTotalMb,
+    memoryPct,
+    gpuPct,
+    gpuMemoryPct,
+  };
 }
 
 export function parseProcessSnapshot(line: string): ProcessSnapshot | null {

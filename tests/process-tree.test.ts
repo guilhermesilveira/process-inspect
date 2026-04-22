@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseProcessListEntry, parseProcessSnapshot, readProcessTree, readProcessTreeSnapshot, readSystemResourceStats } from '../src/index.js';
+import { normalizeLoadAveragePercent, parseProcessListEntry, parseProcessSnapshot, readLoadAverageStats, readProcessTree, readProcessTreeSnapshot, readSystemResourceStats } from '../src/index.js';
 
 const MOCK_PS_TREE_OUTPUT = [
   '  100     1   100 Ss   01:23  2.5 102400 pi --mode json /skill:research-experiment',
@@ -87,6 +87,11 @@ describe('readSystemResourceStats', () => {
     const sysStats = readSystemResourceStats(() => '');
 
     expect(typeof sysStats.cpuPct).toBe('number');
+    expect(typeof sysStats.cpuCount).toBe('number');
+    expect(typeof sysStats.loadAvg1m).toBe('number');
+    expect(typeof sysStats.loadAvg5m).toBe('number');
+    expect(typeof sysStats.loadAvg15m).toBe('number');
+    expect(typeof sysStats.normalizedLoad1mPct).toBe('number');
     expect(typeof sysStats.memoryUsedMb).toBe('number');
     expect(typeof sysStats.memoryTotalMb).toBe('number');
     expect(typeof sysStats.memoryPct).toBe('number');
@@ -102,5 +107,36 @@ describe('readSystemResourceStats', () => {
 
     expect(sysStats.gpuPct).toBe(85);
     expect(sysStats.gpuMemoryPct).toBe(42);
+  });
+});
+
+describe('load average helpers', () => {
+  it('normalizes load averages by CPU count', () => {
+    expect(normalizeLoadAveragePercent(4, 8)).toBe(50);
+    expect(normalizeLoadAveragePercent(1.5, 8)).toBe(18.8);
+    expect(normalizeLoadAveragePercent(4, 0)).toBe(0);
+  });
+
+  it('reads raw and normalized load averages', () => {
+    const stats = readLoadAverageStats([4, 2, 1], [{}, {}, {}, {}] as unknown as NodeJS.CpuInfo[]);
+
+    expect(stats).toEqual({
+      cpuCount: 4,
+      loadAvg1m: 4,
+      loadAvg5m: 2,
+      loadAvg15m: 1,
+      normalizedLoad1mPct: 100,
+      normalizedLoad5mPct: 50,
+      normalizedLoad15mPct: 25,
+      cpuPct: 100,
+    });
+  });
+
+  it('keeps Windows-style zero load averages safe', () => {
+    const stats = readLoadAverageStats([0, 0, 0], [{}, {}] as unknown as NodeJS.CpuInfo[]);
+
+    expect(stats.normalizedLoad1mPct).toBe(0);
+    expect(stats.normalizedLoad5mPct).toBe(0);
+    expect(stats.normalizedLoad15mPct).toBe(0);
   });
 });

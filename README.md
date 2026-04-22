@@ -1,6 +1,6 @@
 # process-inspect
 
-Process tree, CPU, memory, and GPU inspection helpers for Node.js.
+Process tree, CPU, memory, GPU, and load-average inspection helpers for Node.js.
 
 ## Install
 
@@ -15,4 +15,7 @@ import { readProcessTreeSnapshot, readSystemResourceStats } from '@guilhermesilv
 
 const system = readSystemResourceStats();
 const tree = readProcessTreeSnapshot(process.pid);
+
+console.log(system.loadAvg1m, system.loadAvg5m, system.loadAvg15m);
+console.log(system.normalizedLoad1mPct, system.cpuCount);
 ```
